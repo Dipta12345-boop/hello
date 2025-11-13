@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EnergyMon Dashboard</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <style>
+    :root {
+      --bg-dark: #0f172a;
+      --bg-card: #1e293b;
+      --border: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #e5e7eb;
+      --primary: #3b82f6;
+      --success: #22c55e;
+      --danger: #ef4444;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      font-family: 'Segoe UI', sans-serif;
+    }
+
+    .card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+    }
+
+    .card-header {
+      background-color: rgba(59,130,246,0.25);
+      color: #bbe0ff;
+      font-weight: 600;
+    }
+
+    label, p, strong, span, .form-label,
+    #header-status-text, #month-label, #month-kwh, #month-bill {
+      color: var(--text-main) !important;
+    }
+
+    input[type="date"], input[type="month"] {
+      background-color: #0f172a;
+      color: #ffffff !important;
+      border: 1px solid var(--border);
+    }
+
+    .status-pill {
+      padding: .25rem .6rem;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      display: inline-flex;
+      align-items: center;
+      color: var(--text-main) !important;
+    }
+    .status-pill.on { background: rgba(34,197,94,0.3); color: var(--success) !important; }
+    .status-pill.off { background: rgba(239,68,68,0.3); color: var(--danger) !important; }
+
+    .status-pill::before {
+      content: '';
+      width: .5rem; height: .5rem;
+      border-radius: 50%;
+      margin-right: .35rem;
+      background-color: currentColor;
+    }
+
+    .metric-card {
+      border-radius: .75rem;
+      padding: 1.2rem;
+      color: #fff;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .metric-card .value {
+      font-size: 2.1rem;
+      font-weight: 600;
+    }
+
+    .metric-card .icon {
+      position: absolute;
+      right: 1rem;
+      top: 50%;
+      font-size: 3rem;
+      opacity: 0.25;
+      transform: translateY(-50%);
+    }
+
+    .metric-watts  { background: linear-gradient(45deg,#3b82f6,#06b6d4); }
+    .metric-volts  { background: linear-gradient(45deg,#10b981,#34d399); }
+    .metric-amps   { background: linear-gradient(45deg,#f59e0b,#fbbf24); }
+
+    .nav-tabs .nav-link {
+      color: var(--text-main) !important;
+    }
+    .nav-tabs .nav-link.active {
+      color: var(--primary) !important;
+      background-color: var(--bg-card);
+      border-color: var(--primary) var(--primary) transparent;
+    }
+
+    footer {
+      color: var(--text-main);
+      margin-top: 2rem;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container-fluid py-3">
+
+    <!-- HEADER -->
+    <header class="mb-3 d-flex justify-content-between align-items-center">
+      <div class="d-flex align-items-center">
+        <i class="bi bi-lightning-charge-fill fs-3 text-primary me-2"></i>
+        <h3 class="m-0">EnergyMon Dashboard</h3>
+      </div>
+      <div class="text-end small">
+        <div id="header-status-text"><i class="bi bi-arrow-repeat"></i> Connecting...</div>
+      </div>
+    </header>
+
+    <!-- REALTIME + DEVICE CONTROL -->
+    <div class="row g-4 mb-4">
+      <div class="col-lg-8">
+        <div class="card h-100">
+          <div class="card-header">Real-time Monitoring</div>
+          <div class="card-body">
+
+            <div class="row g-3">
+              <div class="col-md-4">
+                <div class="metric-card metric-watts">
+                  <i class="bi bi-speedometer2 icon"></i>
+                  <div class="value"><span id="metric-power">0.0</span> W</div>
+                  <span>Power</span>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="metric-card metric-volts">
+                  <i class="bi bi-activity icon"></i>
+                  <div class="value"><span id="metric-voltage">0.0</span> V</div>
+                  <span>Voltage</span>
+                </div>
+              </div>
+              <div class="col-md-4">
+                <div class="metric-card metric-amps">
+                  <i class="bi bi-lightning icon"></i>
+                  <div class="value"><span id="metric-current">0.00</span> A</div>
+                  <span>Current</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-4" style="height:200px;">
+              <canvas id="realtimeChart"></canvas>
+            </div>
+
+          </div>
+        </div>
+      </div>
+
+      <!-- DEVICE CONTROL -->
+      <div class="col-lg-4">
+        <div class="card h-100">
+          <div class="card-header">Device Control & Summary</div>
+          <div class="card-body d-flex flex-column">
+
+            <div class="d-grid gap-2 mb-3">
+              <button class="btn btn-success" onclick="toggleDevice(true)">
+                <i class="bi bi-power"></i> Turn ON
+              </button>
+              <button class="btn btn-outline-danger" onclick="toggleDevice(false)">
+                <i class="bi bi-power"></i> Turn OFF
+              </button>
+            </div>
+
+            <div><strong>Status:</strong> <span id="control-status" class="status-pill">--</span></div>
+
+            <hr>
+
+            <div class="d-flex justify-content-between">
+              <span>Today's Energy</span>
+              <strong id="summary-energy">0.00 kWh</strong>
+            </div>
+
+            <div class="d-flex justify-content-between">
+              <span>Runtime</span>
+              <strong id="summary-runtime">0h 0m</strong>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MONTHLY BILL -->
+    <div class="row g-4 mb-4">
+      <div class="col-lg-6">
+        <div class="card h-100">
+          <div class="card-header">Monthly Bill (Bangladesh)</div>
+          <div class="card-body">
+
+            <div class="d-flex align-items-center gap-2 flex-wrap mb-3">
+              <label>Select Month:</label>
+              <input type="month" id="month-picker" class="form-control" style="max-width:200px;">
+              <button class="btn btn-primary" onclick="loadMonthlyBill()">Show</button>
+            </div>
+
+            <p>Month: <strong id="month-label">--</strong></p>
+            <p>Total Energy: <strong id="month-kwh">-- kWh</strong></p>
+            <p>Total Bill: <strong id="month-bill" class="text-success">-- Tk</strong></p>
+
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RANGE VIEW -->
+    <div class="card mb-4">
+      <div class="card-header">Energy Usage - Range View</div>
+      <div class="card-body">
+
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <label>From:</label>
+          <input type="date" id="range-start" class="form-control" style="max-width:180px;">
+          <label>To:</label>
+          <input type="date" id="range-end" class="form-control" style="max-width:180px;">
+          <button class="btn btn-primary" onclick="loadRangeData()">Load Range</button>
+        </div>
+
+        <!-- Tabs -->
+        <ul class="nav nav-tabs">
+          <li class="nav-item">
+            <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#hourly-pane">Hourly View</button>
+          </li>
+          <li class="nav-item">
+            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#daily-pane">Daily View</button>
+          </li>
+        </ul>
+
+        <div class="tab-content mt-3">
+          <div class="tab-pane fade show active" id="hourly-pane">
+            <div style="height:300px;">
+              <canvas id="hourlyChart"></canvas>
+            </div>
+          </div>
+
+          <div class="tab-pane fade" id="daily-pane">
+            <div style="height:300px;">
+              <canvas id="dailyChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <footer class="text-center small">EnergyMon Dashboard</footer>
+  </div>
+
+  <!-- JS -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+  <script>
+
+    const getEl = id => document.getElementById(id);
+    let realtimeChart, hourlyChart, dailyChart;
+
+    function formatUptime(seconds){
+      const h=Math.floor(seconds/3600), m=Math.floor((seconds%3600)/60);
+      return `${h}h ${m}m`;
+    }
+
+    function setStatusPill(el,isOn){
+      el.className = isOn ? 'status-pill on' : 'status-pill off';
+      el.textContent = isOn ? 'ON' : 'OFF';
+    }
+
+    async function toggleDevice(isOn){
+      await fetch('/switch',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({on:isOn})
+      });
+      setTimeout(updateLive,800);
+    }
+
+    async function updateLive(){
+      try{
+        const r=await fetch('/api/live'); 
+        const d=await r.json();
+
+        getEl('metric-power').textContent = d.power.toFixed(1);
+        getEl('metric-voltage').textContent = d.voltage.toFixed(1);
+        getEl('metric-current').textContent = d.current.toFixed(2);
+
+        setStatusPill(getEl('control-status'), d.switch);
+
+        const now=new Date().toLocaleTimeString();
+        realtimeChart.data.labels.push(now);
+        realtimeChart.data.datasets[0].data.push(d.power);
+
+        if(realtimeChart.data.labels.length>60){
+          realtimeChart.data.labels.shift();
+          realtimeChart.data.datasets[0].data.shift();
+        }
+
+        realtimeChart.update('none');
+      }
+      catch(e){ console.error(e); }
+    }
+
+    async function updateSummary(){
+      const r=await fetch('/api/summary');
+      const d=await r.json();
+      getEl('summary-energy').textContent = d.today_energy_kwh.toFixed(2)+" kWh";
+      getEl('summary-runtime').textContent = formatUptime(d.daily_runtime_seconds);
+    }
+
+    async function loadMonthlyBill(){
+      const val=getEl('month-picker').value;
+      const url=val? `/api/monthly_bill?month=${val}`:'/api/monthly_bill';
+
+      const r=await fetch(url);
+      const d=await r.json();
+
+      getEl('month-label').textContent=d.month;
+      getEl('month-kwh').textContent=d.total_kwh.toFixed(2)+" kWh";
+      getEl('month-bill').textContent=d.total_bill.toFixed(2)+" Tk";
+    }
+
+    /* RANGE VIEW */
+    async function loadRangeData(){
+      const start=getEl('range-start').value;
+      const end=getEl('range-end').value;
+
+      if(!start||!end){ alert("Please select dates."); return; }
+
+      const rh=await fetch(`/api/history_range_hourly?start=${start}&end=${end}`);
+      const hourlyData=await rh.json();
+      updateHourlyChart(hourlyData);
+
+      const rd=await fetch(`/api/history_range_daily?start=${start}&end=${end}`);
+      const dailyData=await rd.json();
+      updateDailyChart(dailyData);
+    }
+
+    function updateHourlyChart(grouped){
+      const colors=['#3b82f6','#22c55e','#f59e0b','#e11d48','#06b6d4','#a855f7','#84cc16'];
+      let i=0, sets=[];
+
+      for(const day in grouped){
+        sets.push({
+          label:day,
+          data:grouped[day].map(p=>({x:p.hour,y:p.avg_power})),
+          borderColor:colors[i++%colors.length],
+          backgroundColor:'transparent',
+          pointRadius:3,
+          tension:0.2
+        });
+      }
+
+      hourlyChart.data.datasets=sets;
+      hourlyChart.update();
+    }
+
+    /* DAILY BAR CHART */
+    function updateDailyChart(list){
+      dailyChart.data.labels = list.map(x=>x.date);
+      dailyChart.data.datasets[0].data = list.map(x=>x.kwh);
+      dailyChart.update();
+    }
+
+    function initCharts(){
+
+      realtimeChart = new Chart(getEl('realtimeChart'),{
+        type:'line',
+        data:{labels:[],datasets:[{
+          label:'Power (W)',
+          data:[],
+          borderColor:'#3b82f6',
+          backgroundColor:'rgba(59,130,246,0.2)',
+          fill:true,
+          tension:0.25,
+          pointRadius:0
+        }]},
+        options:{
+          responsive:true,
+          maintainAspectRatio:false,
+          scales:{x:{ticks:{color:"#fff"}},y:{ticks:{color:"#fff"}}}
+        }
+      });
+
+      hourlyChart = new Chart(getEl('hourlyChart'),{
+        type:'line',
+        data:{datasets:[]},
+        options:{
+          responsive:true,
+          maintainAspectRatio:false,
+          scales:{
+            x:{type:'linear',min:0,max:23,ticks:{stepSize:1,color:"#fff"},title:{display:true,text:"Hour (0-23)",color:"#fff"}},
+            y:{beginAtZero:true,ticks:{color:"#fff"},title:{display:true,text:"Avg Power (W)",color:"#fff"}}
+          }
+        }
+      });
+
+      dailyChart = new Chart(getEl('dailyChart'),{
+        type:'bar',
+        data:{
+          labels:[],
+          datasets:[{
+            label:'Daily Energy (kWh)',
+            data:[],
+            backgroundColor:'rgba(59,130,246,0.7)',
+            borderColor:'#3b82f6',
+            borderWidth:1.5
+          }]
+        },
+        options:{
+          responsive:true,
+          maintainAspectRatio:false,
+          scales:{
+            x:{ticks:{color:"#fff"},title:{display:true,text:"Date",color:"#fff"}},
+            y:{ticks:{color:"#fff"},title:{display:true,text:"kWh",color:"#fff"},beginAtZero:true}
+          }
+        }
+      });
+
+    }
+
+    document.addEventListener('DOMContentLoaded',()=>{
+      initCharts();
+      updateLive();
+      updateSummary();
+      loadMonthlyBill();
+
+      const today=new Date();
+      const weekAgo=new Date(today); weekAgo.setDate(today.getDate()-7);
+
+      getEl('range-start').value = weekAgo.toISOString().split("T")[0];
+      getEl('range-end').value = today.toISOString().split("T")[0];
+      getEl('month-picker').value = today.toISOString().slice(0,7);
+
+      /* REALTIME UPDATE EVERY 2 SECONDS */
+      setInterval(updateLive, 2000);
+
+      setInterval(updateSummary,60000);
+    });
+
+  </script>
+
+</body>
+</html>
